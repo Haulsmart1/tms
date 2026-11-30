@@ -92,5 +92,5 @@ it("labels dedicated Warehouse access without administrator privileges", async (
     { email: tenant.userEmail, role: "warehouse", workspace: "Test warehouse" })));
   expect(container.textContent).toContain("Test warehouse · Warehouse");
   expect(container.textContent).not.toContain("Administrator");
-  expect(container.querySelector('a[href="/driver/dashboard"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/driver/dashboard"]')).toBeNull();
 });

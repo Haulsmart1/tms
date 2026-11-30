@@ -130,10 +130,14 @@ describe("decideLegacyCallbackAction", () => {
   );
 });
 
-it("honours an explicit Warehouse destination for a verified dedicated driver", () => {
+it("routes warehouse-only identities directly to Warehouse, never Driver or console", () => {
   const input = { requestedNext: "/warehouse?scan=1", portal: { ok: true, destination: "/driver/dashboard" } as const, hasConsoleProfile: false };
   expect(decidePostLoginDestination({ ...input, hasDedicatedWarehouseAccess: true })).toBe("/warehouse?scan=1");
   expect(decidePostLoginDestination(input)).toBe("/driver/dashboard");
-  expect(decidePostLoginDestination({ ...input, requestedNext: "/dashboard", hasDedicatedWarehouseAccess: true })).toBe("/driver/dashboard");
-  expect(decidePostLoginDestination({ ...input, portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/login?error=portal");
+  expect(decidePostLoginDestination({ ...input, requestedNext: "/dashboard", hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
+  expect(decidePostLoginDestination({ ...input, portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
+});
+
+it.each(["/driver/dashboard", "/driver/jobs/1", "/dashboard", "/jobs", "/subcontractor/dashboard", "/warehouse/login"])("warehouse-only routing overrides %s even without a driver link", requestedNext => {
+  expect(decidePostLoginDestination({ requestedNext, portal: { ok: true, destination: null }, hasConsoleProfile: false, hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
 });

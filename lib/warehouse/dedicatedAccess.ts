@@ -9,29 +9,22 @@ export type DedicatedWarehouseAccess = { tenantId: string; workspace: string; em
 
 type DedicatedTenant = Omit<DedicatedWarehouseAccess, "email">;
 
-/** Only an explicit, non-revoked service-owned grant for the SAME active direct
- * driver and tenant confers Warehouse access. Never infer this from a profile,
- * email address, client-supplied role, staff membership or subcontractor link. */
+/** Only an explicit, non-revoked database-admin grant for the authenticated
+ * identity and tenant confers Warehouse access. Independent of driver records. */
 export async function lookupDedicatedWarehouseAccess(
   admin: SupabaseClient, userId: string,
 ): Promise<DedicatedTenant | null> {
   if (!isUuid(userId)) return null;
-  const grant = await admin.from("warehouse_driver_grants").select("tenant_id,driver_id")
+  const grant = await admin.from("warehouse_user_grants").select("tenant_id")
     .eq("user_id", userId).is("revoked_at", null).maybeSingle();
   // Before the additive migration is installed, there are no dedicated grants.
   if (grant.error && ["42P01", "PGRST205"].includes(grant.error.code)) return null;
   if (grant.error) throw new TenantAccessError(500, "lookup-failed");
-  if (!grant.data || !isUuid(grant.data.tenant_id) || !isUuid(grant.data.driver_id)) return null;
-  const tenantId = grant.data.tenant_id, driverId = grant.data.driver_id;
-  const [link, driver, tenant] = await Promise.all([
-    admin.from("driver_users").select("id").eq("user_id", userId)
-      .eq("tenant_id", tenantId).eq("driver_id", driverId).eq("active", true).limit(1).maybeSingle(),
-    admin.from("drivers").select("id").eq("id", driverId)
-      .eq("tenant_id", tenantId).eq("active", true).maybeSingle(),
-    admin.from("tenants").select("id,name").eq("id", tenantId).maybeSingle(),
-  ]);
-  if (link.error || driver.error || tenant.error) throw new TenantAccessError(500, "lookup-failed");
-  if (!link.data || !driver.data || !tenant.data) return null;
+  if (!grant.data || !isUuid(grant.data.tenant_id)) return null;
+  const tenantId = grant.data.tenant_id;
+  const tenant = await admin.from("tenants").select("id,name").eq("id", tenantId).maybeSingle();
+  if (tenant.error) throw new TenantAccessError(500, "lookup-failed");
+  if (!tenant.data) return null;
   return { tenantId, workspace: String(tenant.data.name ?? "Warehouse") };
 }
 

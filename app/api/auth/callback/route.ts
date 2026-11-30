@@ -153,6 +153,11 @@ async function resolveDestination(
   }
 
   try {
+    // A dedicated grant is a warehouse-only destination, not a driver role.
+    if (await lookupDedicatedWarehouseAccess(admin, userId)) return decidePostLoginDestination({
+      requestedNext, portal: { ok: true, destination: null },
+      hasConsoleProfile: false, hasDedicatedWarehouseAccess: true,
+    });
     const defaultDashboard = requestedNext === "/dashboard";
     const profile = defaultDashboard ? await lookupConsoleProfile(admin, userId) : null;
     if (profile?.roleName === SUPER_ADMIN_ROLE) return "/super-admin";
@@ -162,15 +167,11 @@ async function resolveDestination(
       ? profile ?? await lookupConsoleProfile(admin, userId)
       : null;
 
-    const hasDedicatedWarehouseAccess = portal.ok && portal.destination === "/driver/dashboard" &&
-      requestedNext.split(/[?#]/, 1)[0] === "/warehouse"
-      ? Boolean(await lookupDedicatedWarehouseAccess(admin, userId)) : false;
-    return decidePostLoginDestination({
+     return decidePostLoginDestination({
       requestedNext,
       portal,
       hasConsoleProfile: consoleProfile?.hasConsoleProfile ?? "unknown",
-      hasDedicatedWarehouseAccess,
-    });
+     });
   } catch (error) {
     console.error(
       "Portal destination resolution failed:",

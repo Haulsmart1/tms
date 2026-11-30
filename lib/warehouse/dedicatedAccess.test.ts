@@ -23,11 +23,11 @@ beforeEach(() => {
   reads = [];
   state.sdk = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async input => {
     const u = new URL(String(input)); reads.push(u);
-    if (u.pathname.endsWith("/warehouse_driver_grants")) {
+    if (u.pathname.endsWith("/warehouse_user_grants")) {
       if (state.missing) return Response.json({ code: "PGRST205", message: "missing" }, { status: 404 });
       if (state.fault) return Response.json({ code: "XX000", message: "failure" }, { status: 500 });
       const match = u.searchParams.get("user_id") === "eq." + userId && u.searchParams.get("revoked_at") === "is.null";
-      return Response.json(state.grant && match ? [{ tenant_id: tenantId, driver_id: driverId }] : []);
+      return Response.json(state.grant && match ? [{ tenant_id: tenantId }] : []);
     }
     if (u.pathname.endsWith("/driver_users")) return Response.json(state.link && u.searchParams.get("user_id") === "eq." + userId &&
       u.searchParams.get("tenant_id") === "eq." + tenantId && u.searchParams.get("driver_id") === "eq." + driverId &&
@@ -38,13 +38,15 @@ beforeEach(() => {
     return Response.json([]);
   } } });
 });
-it("authorizes only the granted tenant with an active matching driver and link", async () => {
+it("authorizes only the granted tenant without any active driver or link", async () => {
+  state.link = false; state.driver = false;
   const caller = await requireWarehouseCaller(tenantId);
   expect(caller).toMatchObject({ userId, tenantId, dedicated: true, vehicleScopes: [tenantId] });
-  expect(reads).toHaveLength(4);
+  expect(reads).toHaveLength(2);
+  expect(reads.some(u => /\/driver_users$|\/drivers$/.test(u.pathname))).toBe(false);
   await expect(requireWarehouseCaller(id(99))).rejects.toMatchObject({ status: 403 });
 });
-it.each(["grant", "link", "driver", "tenant"] as const)("fails closed when %s is absent", async key => {
+it.each(["grant", "tenant"] as const)("fails closed when %s is absent", async key => {
   state[key] = false;
   await expect(requireWarehouseCaller(tenantId)).rejects.toMatchObject({ status: 403 });
 });
