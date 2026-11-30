@@ -135,7 +135,8 @@ it("routes warehouse-only identities directly to Warehouse, never Driver or cons
   expect(decidePostLoginDestination({ ...input, hasDedicatedWarehouseAccess: true })).toBe("/warehouse?scan=1");
   expect(decidePostLoginDestination(input)).toBe("/driver/dashboard");
   expect(decidePostLoginDestination({ ...input, requestedNext: "/dashboard", hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
-  expect(decidePostLoginDestination({ ...input, portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
+  expect(decidePostLoginDestination({ ...input, portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/warehouse?scan=1");
+  expect(decidePostLoginDestination({ ...input, requestedNext: "/driver/dashboard", portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/warehouse");
 });
 
 it.each(["/driver/dashboard", "/driver/jobs/1", "/dashboard", "/jobs", "/subcontractor/dashboard", "/warehouse/login"])("warehouse-only routing overrides %s even without a driver link", requestedNext => {
