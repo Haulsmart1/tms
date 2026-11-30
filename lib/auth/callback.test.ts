@@ -129,3 +129,11 @@ describe("decideLegacyCallbackAction", () => {
     },
   );
 });
+
+it("honours an explicit Warehouse destination for a verified dedicated driver", () => {
+  const input = { requestedNext: "/warehouse?scan=1", portal: { ok: true, destination: "/driver/dashboard" } as const, hasConsoleProfile: false };
+  expect(decidePostLoginDestination({ ...input, hasDedicatedWarehouseAccess: true })).toBe("/warehouse?scan=1");
+  expect(decidePostLoginDestination(input)).toBe("/driver/dashboard");
+  expect(decidePostLoginDestination({ ...input, requestedNext: "/dashboard", hasDedicatedWarehouseAccess: true })).toBe("/driver/dashboard");
+  expect(decidePostLoginDestination({ ...input, portal: { ok: false }, hasDedicatedWarehouseAccess: true })).toBe("/login?error=portal");
+});

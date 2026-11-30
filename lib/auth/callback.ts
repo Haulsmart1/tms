@@ -41,10 +41,13 @@ export function decidePostLoginDestination(input: {
   requestedNext: string;
   portal: PortalLookup;
   hasConsoleProfile: boolean | "unknown";
+  hasDedicatedWarehouseAccess?: boolean;
 }): string {
   const { requestedNext, portal, hasConsoleProfile } = input;
 
   if (!portal.ok) return "/login?error=portal";
+  if (input.hasDedicatedWarehouseAccess && portal.destination === "/driver/dashboard" &&
+      requestedNext.split(/[?#]/, 1)[0] === "/warehouse") return requestedNext;
   if (isPortalPath(requestedNext)) return requestedNext;
   if (!portal.destination) return requestedNext;
   if (hasConsoleProfile === "unknown") return "/login?error=portal";

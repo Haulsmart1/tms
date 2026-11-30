@@ -10,6 +10,7 @@ import type {
 } from "@supabase/supabase-js";
 import { readImplicitSession, type ImplicitSession } from "../../../../lib/auth/implicit";
 import { extractRoleName, SUPER_ADMIN_ROLE } from "../../../../lib/roles";
+import { lookupDedicatedWarehouseAccess } from "../../../../lib/warehouse/dedicatedAccess";
 import { installedAppLoginPath } from "../../../../lib/auth/appLogin";
 import { authVerificationErrorCode } from "../../../../lib/auth/loginError";
 import {
@@ -161,10 +162,14 @@ async function resolveDestination(
       ? profile ?? await lookupConsoleProfile(admin, userId)
       : null;
 
+    const hasDedicatedWarehouseAccess = portal.ok && portal.destination === "/driver/dashboard" &&
+      requestedNext.split(/[?#]/, 1)[0] === "/warehouse"
+      ? Boolean(await lookupDedicatedWarehouseAccess(admin, userId)) : false;
     return decidePostLoginDestination({
       requestedNext,
       portal,
       hasConsoleProfile: consoleProfile?.hasConsoleProfile ?? "unknown",
+      hasDedicatedWarehouseAccess,
     });
   } catch (error) {
     console.error(
