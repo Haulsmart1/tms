@@ -36,7 +36,8 @@ beforeEach(() => {
       uploads.push(file); return { error: null };
     } }) },
   };
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", vi.fn(async function (this: unknown, url: string, init: RequestInit) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
     const body = JSON.parse(String(init.body));
     if (url.endsWith("/upload-url")) return Response.json({ path: "tenant/job/stop/fixture", token: "test" });
     if (url === "/api/pod/evidence") {
