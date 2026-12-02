@@ -49,28 +49,40 @@ private struct WorkspacePicker: View {
 private struct WorkspaceScreen: View {
     let workspace: Workspace
     @State private var error: String?
-    @State private var reloadID = UUID()
+    @State private var retryID = UUID()
+    @State private var hasCommittedPage = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        WorkspaceWebView(workspace: workspace, error: $error) { url in
+        WorkspaceWebView(
+            workspace: workspace, error: $error,
+            hasCommittedPage: $hasCommittedPage, retryID: retryID
+        ) { url in
             openURL(url)
         }
-        .id(reloadID)
-        .overlay {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if let error {
-                ContentUnavailableView {
-                    Label("Unable to open TMS", systemImage: "wifi.exclamationmark")
-                } description: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Connection problem", systemImage: "wifi.exclamationmark")
+                        .font(.headline)
                     Text(error)
-                } actions: {
-                    Button("Retry") {
-                        self.error = nil
-                        reloadID = UUID()
+                        .font(.subheadline)
+                    if hasCommittedPage {
+                        Text("Keep this page open and use its own retry controls when connected.")
+                            .font(.footnote)
+                        Button("Dismiss") { self.error = nil }
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button("Retry opening TMS") {
+                            self.error = nil
+                            retryID = UUID()
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.borderedProminent)
                 }
-                .background(.background)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .background(.regularMaterial)
             }
         }
         .navigationTitle(workspace.rawValue)
@@ -81,6 +93,8 @@ private struct WorkspaceScreen: View {
 private struct WorkspaceWebView: UIViewRepresentable {
     let workspace: Workspace
     @Binding var error: String?
+    @Binding var hasCommittedPage: Bool
+    let retryID: UUID
     let openExternal: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -97,13 +111,25 @@ private struct WorkspaceWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard coordinator.lastRetryID != retryID else { return }
+        coordinator.lastRetryID = retryID
+        // Retry only the fixed entry GET before the first page commits.
+        // Never recreate the WebView or replay an auth callback or upload.
+        guard !coordinator.hasCommittedPage else { return }
+        view.load(URLRequest(url: URL(string: workspace.path, relativeTo: Workspace.origin)!.absoluteURL))
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var parent: WorkspaceWebView
+        var lastRetryID: UUID
+        private(set) var hasCommittedPage = false
 
-        init(_ parent: WorkspaceWebView) { self.parent = parent }
+        init(_ parent: WorkspaceWebView) {
+            self.parent = parent
+            lastRetryID = parent.retryID
+        }
 
         func webView(
             _ view: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -140,6 +166,11 @@ private struct WorkspaceWebView: UIViewRepresentable {
             decisionHandler(cameraOnTMS ? .prompt : .deny)
         }
 
+        func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
+            hasCommittedPage = true
+            parent.hasCommittedPage = true
+        }
+
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
             parent.error = nil
         }
@@ -153,7 +184,8 @@ private struct WorkspaceWebView: UIViewRepresentable {
         }
 
         private func show(_ error: Error) {
-            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            let failure = error as NSError
+            guard !(failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled) else { return }
             parent.error = "Check your connection and try again."
         }
     }
