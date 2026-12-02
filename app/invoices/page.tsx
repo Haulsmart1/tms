@@ -380,6 +380,10 @@ export default function CustomerAccountsPage() {
     setSubcontractors([]);
     setRows([]);
     setRowsScope(null);
+    setReadyPage(null);
+    setInvoicesPage(null);
+    setRowsPage(null);
+    setInvoiceTotals(null);
     setCreditNotes([]);
     setCreditLines([]);
     setSelectedJobs([]);
@@ -488,6 +492,8 @@ export default function CustomerAccountsPage() {
     }
 
     setLoading(true);
+    setRowsScope(null);
+    setRowsPage(null);
     setMessage("");
 
     try {
@@ -716,6 +722,8 @@ export default function CustomerAccountsPage() {
     invoiceTotals?.overdueCount ?? overdueInvoices.length;
 
   const readyJobCount = readyPage?.total ?? readyJobs.length;
+  const accountsAvailable = Boolean(tenantId) && dataTenantId === tenantId;
+  const rowsAvailable = accountsAvailable && rowsScope === `${tenantId}:${tab}`;
 
   /* Invoices, ready jobs and payments now page completely. Credit notes are
      not paged yet, and the credit-note invoice picker loads the largest page
@@ -728,7 +736,8 @@ export default function CustomerAccountsPage() {
     const info =
       kind === "ready" ? readyPage : kind === "invoices" ? invoicesPage : rowsPage;
 
-    if (!tenantId || !info?.hasMore || loadingMore) return;
+    if (!tenantId || !info?.hasMore || loadingMore || loading) return;
+    if (kind === "payments" && (tab !== "payments" || !rowsAvailable)) return;
 
     const requestId = loadRequestRef.current;
     const endpoint = kind === "ready" ? "ready-to-invoice" : kind;
@@ -2539,15 +2548,15 @@ export default function CustomerAccountsPage() {
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <Stat
                 label="Outstanding"
-                value={money(outstandingTotal, "GBP")}
+                value={accountsAvailable ? money(outstandingTotal, "GBP") : "—"}
               />
               <Stat
                 label="Overdue invoices"
-                value={String(overdueInvoiceCount)}
+                value={accountsAvailable ? String(overdueInvoiceCount) : "—"}
               />
               <Stat
                 label="Ready to invoice"
-                value={String(readyJobCount)}
+                value={accountsAvailable ? String(readyJobCount) : "—"}
               />
             </div>
           </header>
@@ -2768,14 +2777,20 @@ export default function CustomerAccountsPage() {
                   {paymentConfirmation && paymentConfirmation.tenantId === tenantId ? (
                     <p role="status" className="mt-3 text-sm font-medium text-ink">{paymentConfirmation.text}</p>
                   ) : null}
-                  <PaymentCards rows={rows} customers={customers} />
-                  <LoadMoreRow
-                    info={rowsPage}
-                    shown={rows.length}
-                    noun="payments"
-                    loading={loadingMore}
-                    onLoadMore={() => void loadMore("payments")}
-                  />
+                  {rowsAvailable ? (
+                    <>
+                      <PaymentCards rows={rows} customers={customers} />
+                      <LoadMoreRow
+                        info={rowsPage}
+                        shown={rows.length}
+                        noun="payments"
+                        loading={loadingMore}
+                        onLoadMore={() => void loadMore("payments")}
+                      />
+                    </>
+                  ) : (
+                    <RecordsUnavailable loading={loading} onRetry={loadTab} />
+                  )}
                 </section>
               ) : null}
 
@@ -3469,7 +3484,7 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
-                    available={rowsScope === `${tenantId}:${tab}`}
+                    available={rowsAvailable}
                     loading={loading}
                     onRetry={loadTab}
                     customers={customers}
@@ -3543,7 +3558,7 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
-                    available={rowsScope === `${tenantId}:${tab}`}
+                    available={rowsAvailable}
                     loading={loading}
                     onRetry={loadTab}
                     customers={customers}
@@ -3617,7 +3632,7 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
-                    available={rowsScope === `${tenantId}:${tab}`}
+                    available={rowsAvailable}
                     loading={loading}
                     onRetry={loadTab}
                     customers={customers}
@@ -3720,7 +3735,7 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
-                    available={rowsScope === `${tenantId}:${tab}`}
+                    available={rowsAvailable}
                     loading={loading}
                     onRetry={loadTab}
                     customers={customers}
@@ -5104,6 +5119,15 @@ function PaymentCards({ rows, customers }: { rows: GenericRow[]; customers: Cust
   );
 }
 
+function RecordsUnavailable({ loading, onRetry }: { loading: boolean; onRetry: () => Promise<void> }) {
+  return (
+    <div className="mt-4 rounded-lg border border-line bg-surface-2 p-4" aria-busy={loading}>
+      <p role="status" className="m-0 text-sm text-ink-2">{loading ? "Loading records…" : "Records not loaded yet."}</p>
+      {!loading ? <Button type="button" variant="secondary" onClick={() => void onRetry()}>Retry</Button> : null}
+    </div>
+  );
+}
+
 function RecordCards({
   rows, available, loading, onRetry, customers, subcontractors,
   documentType, working = false, onEmail,
@@ -5121,12 +5145,7 @@ function RecordCards({
   const customerNames = new Map(customers.map((party) => [party.id, party.name]));
   const subcontractorNames = new Map(subcontractors.map((party) => [party.id, party.name]));
   if (!available) {
-    return (
-      <div className="mt-4 rounded-lg border border-line bg-surface-2 p-4" aria-busy={loading}>
-        <p role="status" className="m-0 text-sm text-ink-2">{loading ? "Loading records…" : "Records not loaded yet."}</p>
-        {!loading ? <Button type="button" variant="secondary" onClick={() => void onRetry()}>Retry</Button> : null}
-      </div>
-    );
+    return <RecordsUnavailable loading={loading} onRetry={onRetry} />;
   }
   return (
     <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
