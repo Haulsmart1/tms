@@ -27,6 +27,7 @@ import { appendPage, type ListPageInfo } from "../../lib/accounts/listPaging";
 import type { InvoiceTotals } from "../../lib/invoices/totals";
 import { invoiceResendWarning } from "../../lib/invoices/resend";
 import { readySelection } from "../../lib/invoices/readySelection";
+import { describeAccountRecord, type AccountRecordKind } from "../../lib/invoices/accountRecordDisplay";
 import {
   calculateLineAmounts,
   roundMoney,
@@ -281,6 +282,7 @@ export default function CustomerAccountsPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [subcontractors, setSubcontractors] = useState<Subcontractor[]>([]);
   const [rows, setRows] = useState<GenericRow[]>([]);
+  const [rowsScope, setRowsScope] = useState<string | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
 
   const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
@@ -377,6 +379,7 @@ export default function CustomerAccountsPage() {
     setCustomers([]);
     setSubcontractors([]);
     setRows([]);
+    setRowsScope(null);
     setCreditNotes([]);
     setCreditLines([]);
     setSelectedJobs([]);
@@ -616,6 +619,7 @@ export default function CustomerAccountsPage() {
             body.purchaseOrders ??
             []
         );
+        setRowsScope(`${tenantId}:${tab}`);
       }
 
       /* Set on success too, not only on error: otherwise dataTenantId stayed
@@ -3465,6 +3469,11 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
+                    available={rowsScope === `${tenantId}:${tab}`}
+                    loading={loading}
+                    onRetry={loadTab}
+                    customers={customers}
+                    subcontractors={subcontractors}
                     documentType="statement"
                     working={working}
                     onEmail={emailRecordDocument}
@@ -3534,6 +3543,11 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
+                    available={rowsScope === `${tenantId}:${tab}`}
+                    loading={loading}
+                    onRetry={loadTab}
+                    customers={customers}
+                    subcontractors={subcontractors}
                     documentType="chase_letter"
                     working={working}
                     onEmail={emailRecordDocument}
@@ -3603,6 +3617,11 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
+                    available={rowsScope === `${tenantId}:${tab}`}
+                    loading={loading}
+                    onRetry={loadTab}
+                    customers={customers}
+                    subcontractors={subcontractors}
                     documentType="customer_purchase_order"
                     working={working}
                     onEmail={emailRecordDocument}
@@ -3701,6 +3720,11 @@ export default function CustomerAccountsPage() {
 
                   <RecordCards
                     rows={rows}
+                    available={rowsScope === `${tenantId}:${tab}`}
+                    loading={loading}
+                    onRetry={loadTab}
+                    customers={customers}
+                    subcontractors={subcontractors}
                     documentType="supplier_purchase_order"
                     working={working}
                     onEmail={emailRecordDocument}
@@ -5081,65 +5105,57 @@ function PaymentCards({ rows, customers }: { rows: GenericRow[]; customers: Cust
 }
 
 function RecordCards({
-  rows,
-  documentType,
-  working = false,
-  onEmail,
+  rows, available, loading, onRetry, customers, subcontractors,
+  documentType, working = false, onEmail,
 }: {
   rows: GenericRow[];
-  documentType?:
-    | "credit_note"
-    | "chase_letter"
-    | "customer_purchase_order"
-    | "supplier_purchase_order"
-    | "statement";
+  available: boolean;
+  loading: boolean;
+  onRetry: () => Promise<void>;
+  customers: Customer[];
+  subcontractors: Subcontractor[];
+  documentType: AccountRecordKind;
   working?: boolean;
-  onEmail?: (
-    row: GenericRow,
-    documentType:
-      | "credit_note"
-      | "chase_letter"
-      | "customer_purchase_order"
-      | "supplier_purchase_order"
-      | "statement"
-  ) => Promise<void>;
+  onEmail: (row: GenericRow, documentType: AccountRecordKind) => Promise<void>;
 }) {
+  const customerNames = new Map(customers.map((party) => [party.id, party.name]));
+  const subcontractorNames = new Map(subcontractors.map((party) => [party.id, party.name]));
+  if (!available) {
+    return (
+      <div className="mt-4 rounded-lg border border-line bg-surface-2 p-4" aria-busy={loading}>
+        <p role="status" className="m-0 text-sm text-ink-2">{loading ? "Loading records…" : "Records not loaded yet."}</p>
+        {!loading ? <Button type="button" variant="secondary" onClick={() => void onRetry()}>Retry</Button> : null}
+      </div>
+    );
+  }
   return (
     <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {rows.length === 0 ? (
         <p className="col-span-full py-10 text-center text-sm text-ink-3">No records yet.</p>
-      ) : (
-        rows.map((row, index) => (
-          <article
-            key={String(row.id ?? index)}
-            className="rounded-lg border border-line bg-surface-2 p-3"
-          >
-            <pre className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs text-ink-2">
-              {JSON.stringify(row, null, 2)}
-            </pre>
-
-            {documentType && onEmail ? (
-              <div className="mt-3 border-t border-line pt-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={working}
-                  onClick={() =>
-                    void onEmail(
-                      row,
-                      documentType
-                    )
-                  }
-                >
-                  {working
-                    ? "Working..."
-                    : "Email PDF"}
-                </Button>
-              </div>
-            ) : null}
+      ) : rows.map((row, index) => {
+        const partyName = documentType === "supplier_purchase_order"
+          ? subcontractorNames.get(String(row.subcontractor_id))
+          : customerNames.get(String(row.customer_id));
+        const record = describeAccountRecord(documentType, row, partyName ?? null);
+        return (
+          <article key={String(row.id ?? index)} className="min-w-0 rounded-lg border border-line bg-surface-2 p-3">
+            <h3 className="m-0 break-words text-sm font-semibold text-ink">{record.title}</h3>
+            <dl className="mt-3 grid gap-2 text-sm">
+              {record.fields.map((field) => (
+                <div key={field.label} className="min-w-0">
+                  <dt className="text-xs font-medium text-ink-3">{field.label}</dt>
+                  <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">{field.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-3 border-t border-line pt-3">
+              <Button type="button" variant="secondary" disabled={working || !row.id} onClick={() => void onEmail(row, documentType)}>
+                {working ? "Working..." : "Email PDF"}
+              </Button>
+            </div>
           </article>
-        ))
-      )}
+        );
+      })}
     </div>
   );
 }
