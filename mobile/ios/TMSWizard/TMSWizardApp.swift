@@ -22,10 +22,6 @@ private enum Workspace: String, CaseIterable, Identifiable {
 
     static let origin = URL(string: "https://tmswizard.cloud")!
 
-    func contains(_ path: String) -> Bool {
-        let root = self == .driver ? "/driver" : "/warehouse"
-        return path == root || path.hasPrefix(root + "/")
-    }
 }
 
 @main
@@ -117,10 +113,8 @@ private struct WorkspaceWebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            let isTMS = url.scheme == "https" && url.host == Workspace.origin.host
-                && (url.port == nil || url.port == 443) && url.user == nil && url.password == nil
-            if isTMS && (parent.workspace.contains(url.path) || url.path == "/login"
-                || url.path == "/auth/confirm" || url.path == "/api/auth/callback") {
+            // A server-authorized Warehouse redirect must work even if the Driver entry was selected.
+            if WorkspaceNavigationPolicy.allows(url) {
                 if action.targetFrame == nil {
                     decisionHandler(.cancel)
                     view.load(action.request)
@@ -130,8 +124,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
                 return
             }
             decisionHandler(.cancel)
-            if action.navigationType == .linkActivated,
-               ["https", "mailto", "tel"].contains(url.scheme ?? "") {
+            if WorkspaceNavigationPolicy.opensExternally(url, userActivated: action.navigationType == .linkActivated) {
                 parent.openExternal(url)
             }
         }
@@ -142,7 +135,8 @@ private struct WorkspaceWebView: UIViewRepresentable {
             decisionHandler: @escaping (WKPermissionDecision) -> Void
         ) {
             let cameraOnTMS = frame.isMainFrame && origin.protocol == "https"
-                && origin.host == Workspace.origin.host && type == .camera
+                && origin.host == Workspace.origin.host && (origin.port == 0 || origin.port == 443)
+                && type == .camera
             decisionHandler(cameraOnTMS ? .prompt : .deny)
         }
 
