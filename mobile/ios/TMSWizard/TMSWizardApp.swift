@@ -176,18 +176,26 @@ private struct WorkspaceWebView: UIViewRepresentable {
                 return
             }
             // A server-authorized Warehouse redirect must work even if the Driver entry was selected.
-            if WorkspaceNavigationPolicy.allows(url, trustedHost: parent.host) {
-                if action.targetFrame == nil {
-                    decisionHandler(.cancel)
-                    view.load(action.request)
-                } else {
-                    decisionHandler(.allow)
-                }
-                return
-            }
-            decisionHandler(.cancel)
-            if Workspace.allowsExternalLinks && WorkspaceNavigationPolicy.opensExternally(url, userActivated: action.navigationType == .linkActivated) {
+            let target: WorkspaceNavigationPolicy.Target = action.targetFrame.map {
+                $0.isMainFrame ? .mainFrame : .subframe
+            } ?? .newWindow
+            switch WorkspaceNavigationPolicy.decision(
+                for: url, trustedHost: parent.host, target: target,
+                sourceIsMainFrame: action.sourceFrame.isMainFrame,
+                userActivated: action.navigationType == .linkActivated,
+                method: action.request.httpMethod,
+                externalLinksEnabled: Workspace.allowsExternalLinks
+            ) {
+            case .allow:
+                decisionHandler(.allow)
+            case .openInWorkspace:
+                decisionHandler(.cancel)
+                view.load(action.request)
+            case .openExternally:
+                decisionHandler(.cancel)
                 parent.openExternal(url)
+            case .cancel:
+                decisionHandler(.cancel)
             }
         }
 

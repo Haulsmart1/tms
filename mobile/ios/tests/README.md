@@ -59,3 +59,21 @@ redirect rejection, camera/barcode, POD offline/retry and account switching.
 WebKit navigation restrictions are not a network sandbox; verify subresource
 and API destinations on the isolated backend before use. Do not submit this
 test app to any store. Release project and signing remain unchanged.
+
+## Navigation action / popup regression
+
+Run the Foundation-only action matrix without a CI dispatch:
+
+```sh
+swiftc mobile/ios/TMSWizard/WorkspaceOrigin.swift mobile/ios/TMSWizard/WorkspaceNavigationPolicy.swift mobile/ios/tests/WorkspaceActionTests.swift -o /tmp/tms-ios-action-tests
+/tmp/tms-ios-action-tests
+```
+
+Normal trusted in-frame navigation (including authentication POSTs and redirects)
+is preserved. Only explicitly tapped main-frame GET popup links may reopen in
+the existing workspace; automatic popups and popup form submissions must not
+replace the current page. External handoff is restricted to user-tapped
+main-frame GET links and remains disabled in the isolated build. Device
+acceptance must check these cases with actual WKNavigationAction frame and
+method values, along with magic-link login, barcode and POD retry. This is
+not a server authorization or network isolation boundary.

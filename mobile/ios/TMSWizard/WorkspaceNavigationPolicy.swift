@@ -28,6 +28,25 @@ enum WorkspaceNavigationPolicy {
             || ["/login", "/auth/confirm", "/api/auth/callback"].contains(path)
     }
 
+    enum Target { case mainFrame, subframe, newWindow }
+    enum Decision: Equatable { case allow, openInWorkspace, openExternally, cancel }
+
+    // Never turn a popup POST or background frame into a top-level request.
+    // Ordinary same-origin form submissions and auth redirects stay in WebKit.
+    static func decision(for url: URL, trustedHost: String, target: Target,
+                         sourceIsMainFrame: Bool, userActivated: Bool,
+                         method: String?, externalLinksEnabled: Bool) -> Decision {
+        let isReadOnly = (method ?? "GET").uppercased() == "GET"
+        if allows(url, trustedHost: trustedHost) {
+            if target != .newWindow { return .allow }
+            return sourceIsMainFrame && userActivated && isReadOnly ? .openInWorkspace : .cancel
+        }
+        guard externalLinksEnabled, sourceIsMainFrame, target != .subframe,
+              isReadOnly, url.host?.lowercased() != trustedHost,
+              opensExternally(url, userActivated: userActivated) else { return .cancel }
+        return .openExternally
+    }
+
     static func opensExternally(_ url: URL, userActivated: Bool) -> Bool {
         guard userActivated, !isTrustedOrigin(url), url.user == nil, url.password == nil else { return false }
         return ["https", "mailto", "tel"].contains(url.scheme ?? "")
