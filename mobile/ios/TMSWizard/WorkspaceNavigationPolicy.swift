@@ -10,7 +10,18 @@ enum WorkspaceNavigationPolicy {
     }
 
     static func allows(_ url: URL) -> Bool {
-        guard isTrustedOrigin(url) else { return false }
+        guard isTrustedOrigin(url),
+              let encodedPath = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
+        else { return false }
+        // Reject ambiguous path segments before checking the portal prefix.
+        // Browsers and servers can normalize dot segments and encoded separators differently.
+        for component in encodedPath.split(separator: "/", omittingEmptySubsequences: false) {
+            guard let segment = component.removingPercentEncoding,
+                  segment != ".", segment != "..",
+                  !segment.contains("/"), !segment.contains("\\"), !segment.contains("%"),
+                  !segment.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+            else { return false }
+        }
         let path = url.path
         return path == "/driver" || path.hasPrefix("/driver/")
             || path == "/warehouse" || path.hasPrefix("/warehouse/")
