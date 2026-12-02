@@ -62,6 +62,15 @@ public class Smoke {
   for(int sdk:new int[]{24,29,30,35,36}){
    WorkspaceActivity a=open(sdk);
    check(enabled(a),"initial buttons "+sdk);
+   if(origin.equals("https://tms-isolated.invalid")){
+    int before=Toast.shown;
+    click(a,1);check(a.starts==0&&a.last==null,"unconfigured driver blocked");
+    click(a,2);check(a.starts==0&&a.last==null,"unconfigured warehouse blocked");
+    check(Toast.shown==before+2,"configuration feedback");
+    check(enabled(a),"unconfigured picker not stuck");
+    a.onResume();click(a,1);
+    check(a.starts==0&&Toast.shown==before+3,"resume cannot bypass configuration guard");
+   }else{
    click(a,1);
    check(a.starts==1&&a.last.target==LauncherActivity.class,"explicit launch");
    check(a.last.data.toString().equals(origin+"/driver/dashboard"),"driver URL");
@@ -74,6 +83,7 @@ public class Smoke {
     int before=Toast.shown;a.failure=e;click(a,1);
     check(enabled(a),"failure unlocks buttons");check(Toast.shown==before+1,"failure feedback");
     a.failure=null;int starts=a.starts;click(a,2);check(a.starts==starts+1,"retry launches");a.onResume();
+   }
    }
    var v=a.views[0];
    if(sdk>=30){

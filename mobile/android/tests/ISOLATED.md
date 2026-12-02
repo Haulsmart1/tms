@@ -4,7 +4,9 @@ The existing debug and release variants use the live website. Do not use
 synthetic accounts or test PODs against those variants. The separate
 `isolated` build type has application ID `cloud.tmswizard.mobile.isolated`,
 a TEST launcher label, no production asset statement, and a deliberately
-unresolvable default host. It does not change the release signing configuration.
+unresolvable default host. Both picker routes refuse to launch a browser with
+that default and display a configuration message, including after resume.
+It does not change the release signing configuration.
 
 After the integration lead has verified a separate backend, tenant, storage,
 authentication callbacks and sandbox-only billing, build on a local SDK:

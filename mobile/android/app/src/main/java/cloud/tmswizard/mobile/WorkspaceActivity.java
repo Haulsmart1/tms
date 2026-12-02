@@ -65,6 +65,11 @@ public final class WorkspaceActivity extends Activity {
         // The picker only selects an entry route. The server grants workspace access.
         // Do not launch a second browser activity on rapid taps.
         if (openingWorkspace) return;
+        // An unconfigured isolated build must not launch a browser at all.
+        if ("https://tms-isolated.invalid".equals(BuildConfig.WORKSPACE_ORIGIN)) {
+            Toast.makeText(this, "Test environment not configured.", Toast.LENGTH_LONG).show();
+            return;
+        }
         setOpeningWorkspace(true);
         Intent intent = new Intent(this, LauncherActivity.class);
         intent.setData(Uri.parse(BuildConfig.WORKSPACE_ORIGIN + path));
