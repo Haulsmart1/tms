@@ -61,13 +61,24 @@ public final class WorkspaceActivity extends Activity {
         if (warehouseButton != null) warehouseButton.setEnabled(!opening);
     }
 
+    static boolean mayOpenWorkspace(String applicationId, String origin) {
+        if ("cloud.tmswizard.mobile".equals(applicationId)) {
+            return "https://tmswizard.cloud".equals(origin);
+        }
+        if (!"cloud.tmswizard.mobile.isolated".equals(applicationId) || origin == null ||
+                !origin.matches("https://[a-z0-9-]+(?:\\.[a-z0-9-]+)+")) return false;
+        String host = origin.substring("https://".length());
+        return !host.equals("tms-isolated.invalid") && !host.equals("tmswizard.cloud") &&
+                !host.endsWith(".tmswizard.cloud");
+    }
+
     private void open(String path) {
         // The picker only selects an entry route. The server grants workspace access.
         // Do not launch a second browser activity on rapid taps.
         if (openingWorkspace) return;
-        // An unconfigured isolated build must not launch a browser at all.
-        if ("https://tms-isolated.invalid".equals(BuildConfig.WORKSPACE_ORIGIN)) {
-            Toast.makeText(this, "Test environment not configured.", Toast.LENGTH_LONG).show();
+        // Fail closed if the installed package and configured origin do not agree.
+        if (!mayOpenWorkspace(getPackageName(), BuildConfig.WORKSPACE_ORIGIN)) {
+            Toast.makeText(this, "TMS environment not configured correctly.", Toast.LENGTH_LONG).show();
             return;
         }
         setOpeningWorkspace(true);

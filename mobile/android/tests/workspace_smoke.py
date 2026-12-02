@@ -8,7 +8,7 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parents[1] / 'app/src/main/java/cloud/tmswizard/mobile/WorkspaceActivity.java'
 STUBS = {
-    'cloud/tmswizard/mobile/BuildConfig.java': 'package cloud.tmswizard.mobile; public class BuildConfig { public static String WORKSPACE_ORIGIN; }',
+    'cloud/tmswizard/mobile/BuildConfig.java': 'package cloud.tmswizard.mobile; public class BuildConfig { public static String WORKSPACE_ORIGIN, APPLICATION_ID; }',
     'android/os/Bundle.java': 'package android.os; public class Bundle {}',
     'android/os/Build.java': 'package android.os; public class Build { public static class VERSION { public static int SDK_INT; } public static class VERSION_CODES { public static final int R=30; } }',
     'android/content/ActivityNotFoundException.java': 'package android.content; public class ActivityNotFoundException extends RuntimeException {}',
@@ -36,6 +36,7 @@ public class Activity {
  public final android.view.View[] views={new android.view.View(),new android.view.View(),new android.view.View()};
  public android.content.Intent last; public RuntimeException failure; public int starts;
  protected void onCreate(android.os.Bundle b){} protected void onResume(){}
+ public String getPackageName(){return cloud.tmswizard.mobile.BuildConfig.APPLICATION_ID;}
  public void setContentView(int id){} public android.view.View findViewById(int id){return views[id];}
  public void startActivity(android.content.Intent i){starts++;if(failure!=null)throw failure;last=i;}
 }''',
@@ -59,6 +60,7 @@ public class Smoke {
  public static void main(String[] args){
   for(String origin:new String[]{"https://tmswizard.cloud","https://tms-isolated.invalid","https://synthetic.example.test"}){
    BuildConfig.WORKSPACE_ORIGIN=origin;
+   BuildConfig.APPLICATION_ID=origin.equals("https://tmswizard.cloud")?"cloud.tmswizard.mobile":"cloud.tmswizard.mobile.isolated";
   for(int sdk:new int[]{24,29,30,35,36}){
    WorkspaceActivity a=open(sdk);
    check(enabled(a),"initial buttons "+sdk);
@@ -93,6 +95,17 @@ public class Smoke {
     v.inset.call(v,in);check(v.l==11&&v.t==22&&v.r==33&&v.b==44,"redispatch not cumulative");
    }else{check(v.fits&&v.inset==null&&v.requests==0,"legacy inset path");}
   }
+  }
+  String[] packages = {"cloud.tmswizard.mobile", "cloud.tmswizard.mobile.isolated", "unknown", null};
+  String[] origins = {"https://tmswizard.cloud", "https://preview.tmswizard.cloud", "https://tms-isolated.invalid", "https://synthetic.example.test", "http://synthetic.example.test", "https://synthetic.example.test/", "https://synthetic.example.test:443", "https://user@synthetic.example.test", "https://synthetic.example.test?q=x", "https://synthetic.example.test#x", "https://TMSWIZARD.cloud", "https://tmswizard.cloud.", "", null};
+  for(int i=0;i<packages.length;i++) for(int j=0;j<origins.length;j++) {
+   boolean allowed=(i==0 && j==0)||(i==1 && j==3);
+   BuildConfig.APPLICATION_ID=packages[i];BuildConfig.WORKSPACE_ORIGIN=origins[j];
+   check(WorkspaceActivity.mayOpenWorkspace(packages[i],origins[j])==allowed,"origin decision");
+   WorkspaceActivity a=open(36);int before=Toast.shown;
+   click(a,1);check(a.starts==(allowed?1:0),"driver launch gate");
+   a.onResume();click(a,2);check(a.starts==(allowed?2:0),"warehouse launch gate");
+   check(Toast.shown==before+(allowed?0:2),"configuration feedback");
   }
   System.out.println(count+" host-JVM checks passed (not Android device tests)");
  }
