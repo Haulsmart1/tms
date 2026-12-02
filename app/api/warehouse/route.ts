@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireOfficeCaller, OfficeEvidenceError } from "../../../lib/pod/officeEvidence";
+import { OfficeEvidenceError } from "../../../lib/pod/officeEvidence";
+import { currentDedicatedWarehouseAccess, requireWarehouseCaller } from "../../../lib/warehouse/dedicatedAccess";
 import { parseWarehouseSearch } from "../../../lib/warehouse/input";
 import { warehouseDatabaseError, warehouseErrorResponse } from "../../../lib/warehouse/server";
 
@@ -9,12 +10,14 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
-    const { admin, tenantId, authorized } = await requireOfficeCaller(params.get("tenantId"));
+    if (params.get("access") === "1") {
+      const access = await currentDedicatedWarehouseAccess();
+      return NextResponse.json({ dedicated: Boolean(access) }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    const { admin, tenantId, vehicleScopes } = await requireWarehouseCaller(params.get("tenantId"));
     let input;
     try { input = parseWarehouseSearch(params); }
     catch (error) { throw new OfficeEvidenceError(400, (error as Error).message); }
-    const vehicleScopes = [tenantId];
-    if (authorized.tier !== "staff" && authorized.tenant.companyId) vehicleScopes.push(authorized.tenant.companyId);
     const [jobs, vehicles, drivers, plans, recent] = await Promise.all([
       admin.rpc("warehouse_search_jobs", { p_tenant: tenantId, p_query: input.query, p_exact: input.exact, p_filter: input.filter, p_page: input.page }),
       admin.from("vehicles").select("id,registration").in("tenant_id", vehicleScopes).order("registration"),

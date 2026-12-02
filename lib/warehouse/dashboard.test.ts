@@ -146,3 +146,13 @@ it("keeps the collected batch for retry if its delivery save fails and shows the
   expect(posts[2].requestId).toBe(posts[1].requestId);
   expect(container.textContent).toContain("1 job delivered. Saved successfully.");
 });
+
+it("dedicated warehouse users can sign off without being sent into office pages", async () => {
+  await act(async () => root.render(createElement(WarehouseWorkspace, { tenantId: id(1), dedicated: true })));
+  expect(container.textContent).toContain("Warehouse mode");
+  expect(container.textContent).not.toContain("Warehouse admin mode");
+  expect(container.querySelector('a[href^="/planning"]')).toBeNull();
+  expect(container.querySelector('a[href^="/jobs"]')).toBeNull();
+  await selectJob(); await click("Mark delivered");
+  expect(posts[0]).toMatchObject({ tenantId: id(1), action: "deliver" });
+});

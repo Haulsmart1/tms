@@ -10,6 +10,7 @@ vi.mock("../../app/components/TenantProvider", () => ({ useTenant: () => tenant 
 let root: Root, container: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ dedicated: false })));
   tenant.status = "ready"; tenant.role = "admin";
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -77,4 +78,19 @@ it("does not offer another installation when already running standalone", async 
   vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
   await renderAccess(); expect(container.querySelector("details")).toBeNull();
   expect(container.textContent).toContain(tenant.userEmail);
+});
+
+it("opens Warehouse with the same login for a verified dedicated driver", async () => {
+  tenant.status = "no-tenant";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ dedicated: true })));
+  await renderLink();
+  expect(container.querySelector("a")?.getAttribute("href")).toBe("/warehouse");
+  expect(container.querySelector("a")?.target).toBe("_blank");
+});
+it("labels dedicated Warehouse access without administrator privileges", async () => {
+  await act(async () => root.render(createElement(WarehouseAppAccess,
+    { email: tenant.userEmail, role: "warehouse", workspace: "Test warehouse" })));
+  expect(container.textContent).toContain("Test warehouse · Warehouse");
+  expect(container.textContent).not.toContain("Administrator");
+  expect(container.querySelector('a[href="/driver/dashboard"]')).toBeNull();
 });

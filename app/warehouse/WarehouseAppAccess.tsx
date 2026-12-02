@@ -8,7 +8,7 @@ import styles from "./warehouse.module.css";
 type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 export default function WarehouseAppAccess({ email, role, workspace }: {
-  email: string | null; role: TenantRole; workspace: string | null;
+  email: string | null; role: TenantRole | "warehouse"; workspace: string | null;
 }) {
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [standalone, setStandalone] = useState(false);
@@ -40,7 +40,7 @@ export default function WarehouseAppAccess({ email, role, workspace }: {
   }
 
   return <section className={styles.appAccess} aria-label="Warehouse access">
-    <div><strong>{workspace ? `${workspace} · ` : ""}{role === "staff" ? "Staff" : "Administrator"}</strong>
+    <div><strong>{workspace ? `${workspace} · ` : ""}{role === "warehouse" ? "Warehouse" : role === "staff" ? "Staff" : "Administrator"}</strong>
       {email && <p>Signed in as {email}</p>}</div>
     {!standalone && <div className={styles.install}>
       {install && <Button size="sm" loading={installing} onClick={() => void installApp()}>Install Warehouse app</Button>}
@@ -51,9 +51,9 @@ export default function WarehouseAppAccess({ email, role, workspace }: {
       </details>
       {problem && <p role="status">{problem}</p>}
     </div>}
-    <a href="/driver/dashboard" target="_blank" rel="noopener noreferrer" className="underline">
+    {role !== "warehouse" && <a href="/driver/dashboard" target="_blank" rel="noopener noreferrer" className="underline">
       Open TMS Driver
-    </a>
+    </a>}
     <p className={styles.connectionHint}>Connect to the internet to scan, load and save jobs.</p>
   </section>;
 }
