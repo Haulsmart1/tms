@@ -77,3 +77,17 @@ main-frame GET links and remains disabled in the isolated build. Device
 acceptance must check these cases with actual WKNavigationAction frame and
 method values, along with magic-link login, barcode and POD retry. This is
 not a server authorization or network isolation boundary.
+
+## Installed bundle identity regression
+
+```sh
+swiftc mobile/ios/TMSWizard/WorkspaceOrigin.swift mobile/ios/tests/WorkspaceIdentityTests.swift -o /tmp/tms-ios-identity-tests
+/tmp/tms-ios-identity-tests
+```
+
+The runtime requires the compiled variant, installed bundle ID and resolved
+app-bound domains to agree before exposing either workspace. Check the default
+isolated app, a configured isolated app (only after independent backend
+verification), and a production-equivalent simulator build. A mismatch must
+show a configuration error without creating a web view or making a request.
+This is an initial launch check, not network or tenant isolation proof.

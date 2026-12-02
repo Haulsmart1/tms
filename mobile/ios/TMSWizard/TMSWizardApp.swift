@@ -22,13 +22,17 @@ private enum Workspace: String, CaseIterable, Identifiable {
 
     static let host: String? = {
 #if TMS_ISOLATED
-        return WorkspaceOrigin.isolatedHost(
-            Bundle.main.object(forInfoDictionaryKey: "TMSWorkspaceHost") as? String,
+        let isolated = true
+#else
+        let isolated = false
+#endif
+        let configured = Bundle.main.object(forInfoDictionaryKey: "TMSWorkspaceHost")
+        if configured != nil && !(configured is String) { return nil }
+        return WorkspaceOrigin.launchHost(
+            isolated: isolated, bundleID: Bundle.main.bundleIdentifier,
+            configuredHost: configured as? String,
             appBoundDomains: Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String]
         )
-#else
-        return WorkspaceOrigin.productionHost
-#endif
     }()
 
     static var title: String {
@@ -70,8 +74,8 @@ private struct WorkspacePicker: View {
                     }
                 } else {
                     ContentUnavailableView(
-                        "Test backend not configured", systemImage: "lock.shield",
-                        description: Text("Use a verified isolated backend. No connection has been made.")
+                        "Workspace configuration unavailable", systemImage: "lock.shield",
+                        description: Text("This build cannot open a workspace safely. No connection has been made.")
                     )
                 }
             }
