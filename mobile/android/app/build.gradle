@@ -2,6 +2,18 @@ plugins {
     id 'com.android.application' version '8.13.2'
 }
 
+// The isolated build is opt-in and must never default to the live website.
+def isolatedOrigin = providers.gradleProperty('tmsIsolatedOrigin').getOrElse('https://tms-isolated.invalid')
+def isolatedUri = new URI(isolatedOrigin)
+def isolatedHost = isolatedUri.host
+if (isolatedHost == null ||
+        !(isolatedHost ==~ /[a-z0-9-]+(\.[a-z0-9-]+)+/) ||
+        isolatedOrigin != "https://${isolatedHost}" ||
+        isolatedHost == 'tmswizard.cloud' ||
+        isolatedHost.endsWith('.tmswizard.cloud')) {
+    throw new GradleException('tmsIsolatedOrigin must be an isolated HTTPS origin, not the live TMS domain')
+}
+
 android {
     namespace 'cloud.tmswizard.mobile'
     compileSdk 36
@@ -12,6 +24,23 @@ android {
         targetSdk 36
         versionCode 1
         versionName '1.0'
+        buildConfigField 'String', 'WORKSPACE_ORIGIN', '"https://tmswizard.cloud"'
+        manifestPlaceholders = [tmsWorkspaceOrigin: 'https://tmswizard.cloud']
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        isolated {
+            initWith debug
+            applicationIdSuffix '.isolated'
+            versionNameSuffix '-isolated'
+            matchingFallbacks = ['debug']
+            buildConfigField 'String', 'WORKSPACE_ORIGIN', '"' + isolatedOrigin + '"'
+            manifestPlaceholders = [tmsWorkspaceOrigin: isolatedOrigin]
+        }
     }
 }
 

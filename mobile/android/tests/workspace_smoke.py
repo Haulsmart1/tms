@@ -8,6 +8,7 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parents[1] / 'app/src/main/java/cloud/tmswizard/mobile/WorkspaceActivity.java'
 STUBS = {
+    'cloud/tmswizard/mobile/BuildConfig.java': 'package cloud.tmswizard.mobile; public class BuildConfig { public static String WORKSPACE_ORIGIN; }',
     'android/os/Bundle.java': 'package android.os; public class Bundle {}',
     'android/os/Build.java': 'package android.os; public class Build { public static class VERSION { public static int SDK_INT; } public static class VERSION_CODES { public static final int R=30; } }',
     'android/content/ActivityNotFoundException.java': 'package android.content; public class ActivityNotFoundException extends RuntimeException {}',
@@ -56,16 +57,18 @@ public class Smoke {
  static boolean enabled(WorkspaceActivity a){return a.views[1].enabled&&a.views[2].enabled;}
  static void click(WorkspaceActivity a,int id){a.views[id].click.call(a.views[id]);}
  public static void main(String[] args){
+  for(String origin:new String[]{"https://tmswizard.cloud","https://tms-isolated.invalid","https://synthetic.example.test"}){
+   BuildConfig.WORKSPACE_ORIGIN=origin;
   for(int sdk:new int[]{24,29,30,35,36}){
    WorkspaceActivity a=open(sdk);
    check(enabled(a),"initial buttons "+sdk);
    click(a,1);
    check(a.starts==1&&a.last.target==LauncherActivity.class,"explicit launch");
-   check(a.last.data.toString().equals("https://tmswizard.cloud/driver/dashboard"),"driver URL");
+   check(a.last.data.toString().equals(origin+"/driver/dashboard"),"driver URL");
    check(!a.views[1].enabled&&!a.views[2].enabled,"both disabled");
    click(a,2);check(a.starts==1,"duplicate callback blocked");
    a.onResume();check(enabled(a),"resume restores buttons");
-   click(a,2);check(a.starts==2&&a.last.data.toString().equals("https://tmswizard.cloud/warehouse"),"warehouse URL");
+   click(a,2);check(a.starts==2&&a.last.data.toString().equals(origin+"/warehouse"),"warehouse URL");
    a.onResume();
    for(RuntimeException e:new RuntimeException[]{new ActivityNotFoundException(),new SecurityException()}){
     int before=Toast.shown;a.failure=e;click(a,1);
@@ -79,6 +82,7 @@ public class Smoke {
     check(v.l==11&&v.t==22&&v.r==33&&v.b==44,"safe padding");
     v.inset.call(v,in);check(v.l==11&&v.t==22&&v.r==33&&v.b==44,"redispatch not cumulative");
    }else{check(v.fits&&v.inset==null&&v.requests==0,"legacy inset path");}
+  }
   }
   System.out.println(count+" host-JVM checks passed (not Android device tests)");
  }

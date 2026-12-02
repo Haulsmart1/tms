@@ -13,7 +13,6 @@ import android.widget.Toast;
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
 public final class WorkspaceActivity extends Activity {
-    private static final String ORIGIN = "https://tmswizard.cloud";
     private boolean openingWorkspace;
     private View driverButton;
     private View warehouseButton;
@@ -68,7 +67,7 @@ public final class WorkspaceActivity extends Activity {
         if (openingWorkspace) return;
         setOpeningWorkspace(true);
         Intent intent = new Intent(this, LauncherActivity.class);
-        intent.setData(Uri.parse(ORIGIN + path));
+        intent.setData(Uri.parse(BuildConfig.WORKSPACE_ORIGIN + path));
         try {
             startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException exception) {
