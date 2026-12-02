@@ -7,6 +7,23 @@ function jsonResponse(status: number, body: unknown) {
 }
 
 describe("uploadEvidenceViaSignedUrl", () => {
+  it.each(["/api/jobs/job/stops/stop", "/api/pod"])("preserves native fetch receiver for %s uploads", async (base) => {
+    const calls: string[] = [];
+    const fetchImpl = async function (this: unknown, url: RequestInfo | URL, init?: RequestInit) {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      calls.push(String(url));
+      expect(init?.method).toBe("POST");
+      return calls.length === 1 ? jsonResponse(200, { path: "tenant/job/stop/photo", token: "signed" }) : jsonResponse(201, { ok: true });
+    } as typeof fetch;
+    const storage = { uploadToSignedUrl: vi.fn().mockResolvedValue({ error: null }) };
+    await expect(uploadEvidenceViaSignedUrl({ fetchImpl, storage,
+      uploadUrlEndpoint: base + "/evidence/upload-url", recordEndpoint: base + "/evidence",
+      file: new Blob(["photo"]), filename: "photo.jpg", mimeType: "image/jpeg",
+    })).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([base + "/evidence/upload-url", base + "/evidence"]);
+    expect(storage.uploadToSignedUrl).toHaveBeenCalledTimes(1);
+  });
+
   it("requests a URL, uploads to storage, then records the server-chosen path", async () => {
     const fetchImpl = vi
       .fn()

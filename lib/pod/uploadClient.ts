@@ -49,9 +49,10 @@ export async function uploadEvidenceViaSignedUrl(input: {
   extraBody?: Record<string, unknown>;
   headers?: Record<string, string>;
 }): Promise<Record<string, unknown>> {
+  // Native browser fetch requires the global receiver, never the input object.
   const headers = { "Content-Type": "application/json", ...(input.headers ?? {}) };
 
-  const urlResponse = await input.fetchImpl(input.uploadUrlEndpoint, {
+  const urlResponse = await input.fetchImpl.call(globalThis, input.uploadUrlEndpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -74,7 +75,7 @@ export async function uploadEvidenceViaSignedUrl(input: {
     throw new Error("The file upload did not complete. Check the connection and try again.");
   }
 
-  const recordResponse = await input.fetchImpl(input.recordEndpoint, {
+  const recordResponse = await input.fetchImpl.call(globalThis, input.recordEndpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
