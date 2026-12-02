@@ -71,7 +71,7 @@ public final class WorkspaceActivity extends Activity {
         intent.setData(Uri.parse(ORIGIN + path));
         try {
             startActivity(intent);
-        } catch (ActivityNotFoundException exception) {
+        } catch (ActivityNotFoundException | SecurityException exception) {
             setOpeningWorkspace(false);
             Toast.makeText(this, "Unable to open TMS. Please try again.",
                 Toast.LENGTH_LONG).show();
