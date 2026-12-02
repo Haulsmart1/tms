@@ -20,7 +20,32 @@ private enum Workspace: String, CaseIterable, Identifiable {
         }
     }
 
-    static let origin = URL(string: "https://tmswizard.cloud")!
+    static let host: String? = {
+#if TMS_ISOLATED
+        return WorkspaceOrigin.isolatedHost(
+            Bundle.main.object(forInfoDictionaryKey: "TMSWorkspaceHost") as? String,
+            appBoundDomains: Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String]
+        )
+#else
+        return WorkspaceOrigin.productionHost
+#endif
+    }()
+
+    static var title: String {
+#if TMS_ISOLATED
+        return "TMS Wizard TEST"
+#else
+        return "TMS Wizard"
+#endif
+    }
+
+    static var allowsExternalLinks: Bool {
+#if TMS_ISOLATED
+        return false
+#else
+        return true
+#endif
+    }
 
 }
 
@@ -34,20 +59,30 @@ struct TMSWizardApp: App {
 private struct WorkspacePicker: View {
     var body: some View {
         NavigationStack {
-            List(Workspace.allCases) { workspace in
-                NavigationLink {
-                    WorkspaceScreen(workspace: workspace)
-                } label: {
-                    Label(workspace.rawValue, systemImage: workspace.icon)
+            Group {
+                if let host = Workspace.host {
+                    List(Workspace.allCases) { workspace in
+                        NavigationLink {
+                            WorkspaceScreen(workspace: workspace, host: host)
+                        } label: {
+                            Label(workspace.rawValue, systemImage: workspace.icon)
+                        }
+                    }
+                } else {
+                    ContentUnavailableView(
+                        "Test backend not configured", systemImage: "lock.shield",
+                        description: Text("Use a verified isolated backend. No connection has been made.")
+                    )
                 }
             }
-            .navigationTitle("TMS Wizard")
+            .navigationTitle(Workspace.title)
         }
     }
 }
 
 private struct WorkspaceScreen: View {
     let workspace: Workspace
+    let host: String
     @State private var error: String?
     @State private var retryID = UUID()
     @State private var hasCommittedPage = false
@@ -55,7 +90,7 @@ private struct WorkspaceScreen: View {
 
     var body: some View {
         WorkspaceWebView(
-            workspace: workspace, error: $error,
+            workspace: workspace, host: host, error: $error,
             hasCommittedPage: $hasCommittedPage, retryID: retryID
         ) { url in
             openURL(url)
@@ -92,6 +127,7 @@ private struct WorkspaceScreen: View {
 
 private struct WorkspaceWebView: UIViewRepresentable {
     let workspace: Workspace
+    let host: String
     @Binding var error: String?
     @Binding var hasCommittedPage: Bool
     let retryID: UUID
@@ -106,7 +142,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
-        view.load(URLRequest(url: URL(string: workspace.path, relativeTo: Workspace.origin)!.absoluteURL))
+        view.load(URLRequest(url: URL(string: "https://\(host)\(workspace.path)")!))
         return view
     }
 
@@ -118,7 +154,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
         // Retry only the fixed entry GET before the first page commits.
         // Never recreate the WebView or replay an auth callback or upload.
         guard !coordinator.hasCommittedPage else { return }
-        view.load(URLRequest(url: URL(string: workspace.path, relativeTo: Workspace.origin)!.absoluteURL))
+        view.load(URLRequest(url: URL(string: "https://\(host)\(workspace.path)")!))
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -140,7 +176,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
                 return
             }
             // A server-authorized Warehouse redirect must work even if the Driver entry was selected.
-            if WorkspaceNavigationPolicy.allows(url) {
+            if WorkspaceNavigationPolicy.allows(url, trustedHost: parent.host) {
                 if action.targetFrame == nil {
                     decisionHandler(.cancel)
                     view.load(action.request)
@@ -150,7 +186,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
                 return
             }
             decisionHandler(.cancel)
-            if WorkspaceNavigationPolicy.opensExternally(url, userActivated: action.navigationType == .linkActivated) {
+            if Workspace.allowsExternalLinks && WorkspaceNavigationPolicy.opensExternally(url, userActivated: action.navigationType == .linkActivated) {
                 parent.openExternal(url)
             }
         }
@@ -161,7 +197,7 @@ private struct WorkspaceWebView: UIViewRepresentable {
             decisionHandler: @escaping (WKPermissionDecision) -> Void
         ) {
             let cameraOnTMS = frame.isMainFrame && origin.protocol == "https"
-                && origin.host == Workspace.origin.host && (origin.port == 0 || origin.port == 443)
+                && origin.host == parent.host && (origin.port == 0 || origin.port == 443)
                 && type == .camera
             decisionHandler(cameraOnTMS ? .prompt : .deny)
         }

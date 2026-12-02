@@ -3,14 +3,14 @@ import Foundation
 // The native shell is a navigation boundary, not an authorization system.
 // The server decides which workspace the authenticated account can access.
 enum WorkspaceNavigationPolicy {
-    static func isTrustedOrigin(_ url: URL) -> Bool {
-        url.scheme == "https" && url.host?.lowercased() == "tmswizard.cloud"
+    static func isTrustedOrigin(_ url: URL, trustedHost: String = WorkspaceOrigin.productionHost) -> Bool {
+        url.scheme == "https" && url.host?.lowercased() == trustedHost
             && (url.port == nil || url.port == 443)
             && url.user == nil && url.password == nil
     }
 
-    static func allows(_ url: URL) -> Bool {
-        guard isTrustedOrigin(url),
+    static func allows(_ url: URL, trustedHost: String = WorkspaceOrigin.productionHost) -> Bool {
+        guard isTrustedOrigin(url, trustedHost: trustedHost),
               let encodedPath = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
         else { return false }
         // Reject ambiguous path segments before checking the portal prefix.

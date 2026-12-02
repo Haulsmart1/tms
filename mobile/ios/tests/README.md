@@ -3,7 +3,7 @@
 Run from the repository root on macOS or Linux with Swift installed:
 
 ```sh
-swiftc mobile/ios/TMSWizard/WorkspaceNavigationPolicy.swift mobile/ios/tests/WorkspaceNavigationTests.swift -o /tmp/tms-ios-navigation-tests
+swiftc mobile/ios/TMSWizard/WorkspaceOrigin.swift mobile/ios/TMSWizard/WorkspaceNavigationPolicy.swift mobile/ios/tests/WorkspaceNavigationTests.swift -o /tmp/tms-ios-navigation-tests
 /tmp/tms-ios-navigation-tests
 ```
 
@@ -22,3 +22,40 @@ identifier cloud.tmswizard.mobile, distribution signing certificate/private key
 or authorized managed signing, matching provisioning profile and App Store Connect
 app record. No signing credentials should be committed. Test camera permission,
 barcode, POD, offline retry and account switching on a synthetic-data device.
+
+## Isolated simulator target (local only)
+
+The separate `isolated.yml` project uses bundle ID `cloud.tmswizard.mobile.isolated`
+and a TEST display name. The default invalid host prevents opening a workspace.
+The runtime checks the configured hostname and app-bound domain, refuses the
+production hostname and its subdomains, and disables external link handoff.
+A different hostname is **not** evidence of database, auth, storage, API or
+payment isolation. Verify those independently before configuring any real host.
+Use synthetic accounts only. Do not reuse a live preview backend.
+
+Run the additional Foundation tests from the root:
+
+```sh
+swiftc mobile/ios/TMSWizard/WorkspaceOrigin.swift mobile/ios/TMSWizard/WorkspaceNavigationPolicy.swift mobile/ios/tests/WorkspaceIsolationTests.swift -o /tmp/tms-ios-isolation-tests
+/tmp/tms-ios-isolation-tests
+```
+
+On an existing authorized Mac with Xcode and XcodeGen, generate and build locally
+without signing or CI dispatch:
+
+```sh
+cd mobile/ios
+xcodegen generate --spec isolated.yml
+xcodebuild -project TMSWizardIsolated.xcodeproj -scheme TMSWizardIsolated -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath build-isolated CODE_SIGNING_ALLOWED=NO build
+```
+
+Inspect the built Info.plist to confirm bundle identity, TEST label and matching
+TMSWorkspaceHost/WKAppBoundDomains. Confirm the unconfigured app cannot open
+a workspace. Only after the integration lead verifies backend isolation, repeat
+the build with `TMS_WORKSPACE_HOST=<verified-isolated-hostname>` (host only).
+Check the resolved Info.plist again. Test Driver/Warehouse-only routing, denial
+of the wrong role and cross-tenant access, auth callback, external/production
+redirect rejection, camera/barcode, POD offline/retry and account switching.
+WebKit navigation restrictions are not a network sandbox; verify subresource
+and API destinations on the isolated backend before use. Do not submit this
+test app to any store. Release project and signing remain unchanged.
