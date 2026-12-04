@@ -12,6 +12,7 @@ import { WAREHOUSE_ACTION_LABELS, type WarehouseAction, type WarehouseJob, type 
 import type { ScannerCopy } from "../driver/CameraScanner";
 import styles from "./warehouse.module.css";
 import WarehouseAppAccess from "./WarehouseAppAccess";
+import type { DedicatedWarehouseAccess } from "../../lib/warehouse/dedicatedAccess";
 
 const CameraScanner = dynamic(() => import("../driver/CameraScanner"), { ssr: false });
 const scannerCopy: ScannerCopy = { open: "Use camera", title: "Warehouse scanner",
@@ -29,8 +30,12 @@ function jobState(job: WarehouseJob) {
 }
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : "Warehouse request failed. Please retry."; }
 
-export default function WarehouseDashboard() {
+export default function WarehouseDashboard({ dedicated = null }: { dedicated?: DedicatedWarehouseAccess | null } = {}) {
   const tenant = useTenant();
+  if (dedicated) return <main className={`ds font-sans bg-canvas text-ink ${styles.page}`}>
+    <WarehouseWorkspace key={dedicated.tenantId} tenantId={dedicated.tenantId} dedicated
+      appAccess={<WarehouseAppAccess email={dedicated.email} role="warehouse" workspace={dedicated.workspace} />} />
+  </main>;
   return <TenantGate><main className={`ds font-sans bg-canvas text-ink ${styles.page}`}>
     {tenant.status === "ready" && tenant.activeTenantId
       ? <WarehouseWorkspace key={tenant.activeTenantId} tenantId={tenant.activeTenantId}
@@ -40,7 +45,7 @@ export default function WarehouseDashboard() {
   </main></TenantGate>;
 }
 
-export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; appAccess?: ReactNode }) {
+export function WarehouseWorkspace({ tenantId, appAccess, dedicated = false }: { tenantId: string; appAccess?: ReactNode; dedicated?: boolean }) {
   const [returnContext, setReturnContext] = useState<PlanningReturnContext | null>(null);
   useEffect(() => {
     const context = readPlanningReturnContext(window.location.search);
@@ -162,10 +167,10 @@ export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; 
   return <>
     <header className={styles.header}><div><p className={styles.eyebrow}>OPERATIONS / WAREHOUSE</p>
       <h1><Boxes aria-hidden="true" /> Warehouse</h1><p>Scan, sign off and move jobs from one place.</p></div>
-      <Link href={returnContext ? planningReturnHref(returnContext) : "/planning"} className={styles.link}
+      {!dedicated && <Link href={returnContext ? planningReturnHref(returnContext) : "/planning"} className={styles.link}
         aria-disabled={busy || undefined} onClick={event => { if (busy) event.preventDefault(); }}>
         {returnContext?.planId ? "Back to saved plan →" : "Back to planning →"}
-      </Link></header>
+      </Link>}</header>
 
     {appAccess}
 
@@ -175,19 +180,19 @@ export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; 
         <Button variant="secondary" size="sm" disabled={busy || loading}
           onClick={() => void load(currentSearch.current)}>Refresh saved plans</Button>
       </div>
-      <p>Open a saved plan to see its vans and jobs.</p>
+      <p>{dedicated ? "Select a saved plan when moving jobs below." : "Open a saved plan to see its vans and jobs."}</p>
       {!data ? <p role="status">{loading ? "Loading saved plans…" : "Saved plans could not be loaded. Please refresh."}</p>
         : options.plans.length === 0 ? <p>No saved plans in this workspace.</p>
         : <ul className={styles.planList}>{options.plans.map(plan => <li key={plan.id}>
           <div><h3>{plan.name}</h3><time dateTime={plan.planning_date}>
             {new Date(`${plan.planning_date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
           </time></div>
-          <Link className={buttonClasses("primary", "md")} prefetch={false}
+          {!dedicated && <Link className={buttonClasses("primary", "md")} prefetch={false}
             aria-label={`Open saved plan ${plan.name}`} aria-disabled={busy || undefined}
             onClick={event => { if (busy) event.preventDefault(); }}
             href={planningReturnHref({ tenantId, date: plan.planning_date, planId: plan.id, vehicleId: null })}>
             Open saved plan
-          </Link>
+          </Link>}
         </li>)}</ul>}
     </section>
 
@@ -198,7 +203,7 @@ export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; 
     </button>)}</div>
 
     <section id="warehouse-scanner" className={styles.scan} aria-label="Barcode scanner">
-      <div className={styles.adminMode}><strong>Warehouse admin mode</strong>
+      <div className={styles.adminMode}><strong>{dedicated ? "Warehouse mode" : "Warehouse admin mode"}</strong>
         <p>Scan or search any job in this workspace, then mark it collected or delivered. Photos and POD documents can be added later.</p>
       </div>
       <div className={styles.sectionTitle}><Barcode aria-hidden="true" /><h2>Scan a job</h2><span>USB scanner, camera or keyboard</span></div>
@@ -256,7 +261,7 @@ export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; 
             {stop.contact_phone && <a href={`tel:${stop.contact_phone}`}>{stop.contact_phone}</a>}
             {stop.contact_email && <a href={`mailto:${stop.contact_email}`}>{stop.contact_email}</a>}</div>)}</div>
           {job.barcodes.length > 0 && <div className={styles.barcodes}>{job.barcodes.map(code => <code key={code}>{code}</code>)}</div>}
-          <Link href={`/jobs?job=${job.id}`} className={styles.link}>Open job / add photo or POD →</Link>
+          {!dedicated && <Link href={`/jobs?job=${job.id}`} className={styles.link}>Open job / add photo or POD →</Link>}
         </article>)}</div>
         <div className={styles.pagination}><Button variant="secondary" disabled={busy || loading || page === 0}
           onClick={() => void load({ ...currentSearch.current, page: page - 1 })}>Previous</Button>
@@ -275,7 +280,7 @@ export function WarehouseWorkspace({ tenantId, appAccess }: { tenantId: string; 
             <option value="">Planning board only</option>{options.plans.map(p => <option key={p.id} value={p.id}>{p.name} · {p.planning_date}</option>)}</select></label>
           <label className={styles.field}>Planning date<input type="date" value={selectedPlan?.planning_date || date} disabled={busy || !!selectedPlan} onChange={e => setDate(e.target.value)} /></label>
           <Button disabled={busy || loading || !selected.size} variant="secondary" onClick={() => void apply("move")}>{vehicleId ? "Move selected jobs" : "Remove from van / plan"}</Button>
-          {selectedPlan && <Link className={styles.link} href={planningReturnHref({ tenantId, date: selectedPlan.planning_date, planId, vehicleId: vehicleId || null })}>Open saved plan →</Link>}
+          {!dedicated && selectedPlan && <Link className={styles.link} href={planningReturnHref({ tenantId, date: selectedPlan.planning_date, planId, vehicleId: vehicleId || null })}>Open saved plan →</Link>}
         </div>
         <div className={styles.reopen}><h3>Correct a sign-off</h3><p>Reopen every stop for collection. Previous completion details stay in warehouse history.</p>
           <Button variant="secondary" disabled={busy || loading || !selected.size} onClick={() => void apply("reopen")}>Reopen for collection</Button></div>

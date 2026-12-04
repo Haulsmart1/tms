@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import WarehouseDashboard from "./WarehouseDashboard";
+import { currentDedicatedWarehouseAccess } from "../../lib/warehouse/dedicatedAccess";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Warehouse | TMS Wizard",
@@ -9,4 +12,10 @@ export const metadata: Metadata = {
   icons: { apple: "/driver/icon-192.png" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0F1626" };
-export default function WarehousePage() { return <WarehouseDashboard />; }
+export default async function WarehousePage() {
+  // Only the server can select the dedicated workspace. Office behavior is unchanged.
+  let dedicated = null;
+  try { dedicated = await currentDedicatedWarehouseAccess(); }
+  catch { console.error("[warehouse] dedicated access lookup failed"); }
+  return <WarehouseDashboard dedicated={dedicated} />;
+}
